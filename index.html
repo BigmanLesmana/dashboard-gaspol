@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>GASPOL Cloud v5.1 - Bigman Lesmana</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --accent: #3b82f6; --success: #10b981; --warning: #f59e0b; --danger: #f87171; }
+        body { background-color: var(--bg); color: #f8fafc; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1e293b; padding-bottom: 15px; margin-bottom: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+        .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3); border-top: 4px solid var(--accent); }
+        h2 { margin-top: 0; color: #60a5fa; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { text-align: left; color: #94a3b8; padding: 8px; border-bottom: 1px solid #334155; }
+        td { padding: 10px 8px; border-bottom: 1px solid #334155; }
+        .btn { padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer; border: none; font-size: 12px; }
+        .btn-edit { background: #334155; color: white; }
+        .btn-edit.active { background: var(--danger); }
+        .status-badge { font-weight: bold; padding: 2px 6px; border-radius: 4px; font-size: 10px; border: 1px solid currentColor; }
+        .edit-box { background: rgba(59, 130, 246, 0.1); border: 1px dashed var(--accent); }
+        .hidden { display: none; }
+        .sync-status { font-size: 10px; color: var(--success); margin-top: 5px; }
+        .btn-drop { background:none; color:var(--danger); border:none; cursor:pointer; font-size:16px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div>
+            <h1 style="margin:0; font-size: 20px;">GASPOL Cloud v5.1 ☁️</h1>
+            <p style="color: #94a3b8; margin: 0; font-size: 12px;">Sync Active: Laptop & Smartphone</p>
+        </div>
+        <div style="text-align: right;">
+            <button id="edit-btn" class="btn btn-edit" onclick="toggleEdit()">🔓 EDIT MODE</button>
+            <div id="sync-info" class="sync-status">Menghubungkan ke Cloud...</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h2>🛡️ SHIFT LANGIT</h2>
+            <div id="spiritual-display" style="list-style:none; padding:0; font-size:14px; margin-bottom:10px;"></div>
+            <div id="spiritual-edit" class="hidden" style="border-top: 1px solid #334155; padding-top: 10px;">
+                <label style="display:block; margin-bottom:5px;"><input type="checkbox" id="edit-tahajjud"> Tahajjud & Hajat</label>
+                <label style="display:block; margin-bottom:5px;"><input type="checkbox" id="edit-dhuha"> Sholat Dhuha</label>
+                <label style="display:block; margin-bottom:5px;"><input type="checkbox" id="edit-tilawah"> Tilawah 1 Juz</label>
+            </div>
+        </div>
+
+        <div class="card" style="border-top-color: var(--success);">
+            <h2>✅ ACTIVE PROJECTS</h2>
+            <table id="table-active">
+                <thead><tr><th>NAME</th><th>STATUS</th><th>UPDATE</th><th class="edit-only hidden">X</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button class="btn edit-only hidden" style="background:var(--success); margin-top:10px;" onclick="addRow('active')">+ Project</button>
+        </div>
+
+        <div class="card" style="border-top-color: var(--warning);">
+            <h2>🚀 PIPELINE</h2>
+            <table id="table-pipeline">
+                <thead><tr><th>NAME</th><th>STATUS</th><th>NEXT</th><th class="edit-only hidden">X</th></tr></thead>
+                <tbody></tbody>
+            </table>
+            <button class="btn edit-only hidden" style="background:var(--warning); margin-top:10px;" onclick="addRow('pipeline')">+ Pipeline</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDyyU7VUAbU5kkQpRr0ct1QcalFND1_yI",
+        databaseURL: "https://dashboard-gaspol-default-rtdb.asia-southeast1.firebasedatabase.app/",
+        projectId: "dashboard-gaspol",
+        appId: "1:954435931496:web:f695b6a883a9efeac11add"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database().ref('dashboard_bigman');
+
+    let isEditing = false;
+    let data = { spiritual: {tahajjud:false, dhuha:false, tilawah:false}, active: [], pipeline: [] };
+
+    db.on('value', (snapshot) => {
+        if (snapshot.exists()) {
+            data = snapshot.val();
+            if (!isEditing) render();
+            document.getElementById('sync-info').innerText = "✅ Cloud Synced: " + new Date().toLocaleTimeString();
+        }
+    });
+
+    function render() {
+        const spiritDisp = document.getElementById('spiritual-display');
+        spiritDisp.innerHTML = '';
+        const map = { tahajjud: "Tahajjud & Hajat", dhuha: "Sholat Dhuha", tilawah: "Tilawah 1 Juz" };
+        for (let k in data.spiritual) {
+            if (data.spiritual[k]) spiritDisp.innerHTML += `<div style="color:var(--success); font-weight:bold;">✔ ${map[k]}</div>`;
+            if(document.getElementById('edit-' + k)) document.getElementById('edit-' + k).checked = data.spiritual[k];
+        }
+        renderTable('table-active', data.active, 'active');
+        renderTable('table-pipeline', data.pipeline, 'pipeline');
+    }
+
+    function renderTable(id, list, key) {
+        const tbody = document.querySelector(`#${id} tbody`);
+        tbody.innerHTML = '';
+        (list || []).forEach((item, i) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="${isEditing ? 'edit-box' : ''}" contenteditable="${isEditing}">${item.name}</td>
+                <td class="${isEditing ? 'edit-box' : ''}" contenteditable="${isEditing}"><span class="status-badge">${item.status}</span></td>
+                <td class="${isEditing ? 'edit-box' : ''}" contenteditable="${isEditing}">${item.update || item.next || ''}</td>
+                <td class="edit-only ${isEditing ? '' : 'hidden'} text-center">
+                    <button class="btn-drop" onclick="dropRow('${key}', ${i})">×</button>
+                </td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function toggleEdit() {
+        if (isEditing) {
+            saveToCloud(); // Kunci perbaikan: Ambil data dari UI sebelum render ulang
+            isEditing = false;
+            document.getElementById('edit-btn').innerText = "🔓 EDIT MODE";
+            document.getElementById('spiritual-edit').classList.add('hidden');
+            document.querySelectorAll('.edit-only').forEach(el => el.classList.add('hidden'));
+        } else {
+            isEditing = true;
+            document.getElementById('edit-btn').innerText = "🔒 LOCK & SYNC";
+            document.getElementById('spiritual-edit').classList.remove('hidden');
+            document.querySelectorAll('.edit-only').forEach(el => el.classList.remove('hidden'));
+        }
+        render();
+    }
+
+    function addRow(key) {
+        syncDataFromUI(); // Ambil apa yang sedang diketik dulu!
+        if(!data[key]) data[key] = [];
+        data[key].push({ name: "Proyek Baru", status: "STATUS", update: "Catatan..." });
+        render();
+    }
+
+    function dropRow(key, i) {
+        syncDataFromUI();
+        data[key].splice(i, 1);
+        render();
+    }
+
+    function syncDataFromUI() {
+        data.active = getTableData('table-active');
+        data.pipeline = getTableData('table-pipeline');
+        data.spiritual = {
+            tahajjud: document.getElementById('edit-tahajjud').checked,
+            dhuha: document.getElementById('edit-dhuha').checked,
+            tilawah: document.getElementById('edit-tilawah').checked
+        };
+    }
+
+    function saveToCloud() {
+        syncDataFromUI();
+        db.set(data);
+    }
+
+    function getTableData(id) {
+        const list = [];
+        document.querySelectorAll(`#${id} tbody tr`).forEach(row => {
+            const tds = row.querySelectorAll('td');
+            if (tds.length >= 3) {
+                list.push({ 
+                    name: tds[0].innerText, 
+                    status: tds[1].innerText, 
+                    update: tds[2].innerText 
+                });
+            }
+        });
+        return list;
+    }
+</script>
+</body>
+</html>
